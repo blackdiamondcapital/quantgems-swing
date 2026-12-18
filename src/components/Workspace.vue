@@ -8,6 +8,13 @@ import { buildOAuthStartUrl } from '../lib/oauthStart'
 
 const ChartFullscreen = defineAsyncComponent(() => import('./ChartFullscreen.vue'))
 
+const STORE = 'qg.swing.bull.v1'
+const PERIODS = [
+  { id: '1D', label: '日線' },
+  { id: '1W', label: '週線' },
+  { id: '1M', label: '月線' },
+]
+
 const { isAuthenticated, user } = useAuth()
 const allowed = computed(() => canUseScreener(user.value))
 
@@ -16,7 +23,22 @@ const items = ref([])
 const params = reactive({
   date: '',
   market: 'listed_otc',
-  minScore: 80,
+  period: '1D',
+  sort: 'score',
+  minScore: 60,
+  fibBars: 120,
+  fibRatioPct: 79,
+  fibBandPct: 3,
+  orcPeriod: 100,
+  orcLevel: 100,
+  orcJustCross: 0,
+  orcCrossBars: 1,
+  volAvgBars: 20,
+  scoreHma18Turn: 25,
+  scoreOrc: 25,
+  scorePtr: 25,
+  scoreVolume: 15,
+  scoreHma77: 10,
 })
 const extraOpen = ref(false)
 const loading = ref(false)
@@ -25,24 +47,67 @@ const result = ref(null)
 const openRow = ref('')
 const chartRow = ref(null)
 
-const rows = computed(() => result.value?.data || [])
+const rows = computed(() => {
+  const list = [...(result.value?.data || [])]
+  if (params.sort === 'fib') {
+    list.sort((a, b) => Math.abs(Number(a.metrics?.fibDistPct)) - Math.abs(Number(b.metrics?.fibDistPct)))
+  } else {
+    list.sort((a, b) => b.score - a.score || String(a.symbol).localeCompare(String(b.symbol)))
+  }
+  return list
+})
+
+function tunable() {
+  const {
+    minScore, fibBars, fibRatioPct, fibBandPct, orcPeriod, orcLevel, orcJustCross, orcCrossBars,
+    volAvgBars, scoreHma18Turn, scoreOrc, scorePtr, scoreVolume, scoreHma77,
+  } = params
+  return {
+    minScore, fibBars, fibRatioPct, fibBandPct, orcPeriod, orcLevel, orcJustCross, orcCrossBars,
+    volAvgBars, scoreHma18Turn, scoreOrc, scorePtr, scoreVolume, scoreHma77,
+  }
+}
+
+function persist(period = params.period) {
+  try {
+    localStorage.setItem(`${STORE}.${period}`, JSON.stringify(tunable()))
+  } catch {}
+}
+
+function applySaved(period) {
+  const base = {
+    minScore: defaults.value.minScore ?? 60,
+    fibBars: defaults.value.fibBars ?? 120,
+    fibRatioPct: defaults.value.fibRatioPct ?? 79,
+    fibBandPct: defaults.value.fibBandPct ?? 3,
+    orcPeriod: defaults.value.orcPeriod ?? 100,
+    orcLevel: defaults.value.orcLevel ?? 100,
+    orcJustCross: defaults.value.orcJustCross ?? 0,
+    orcCrossBars: defaults.value.orcCrossBars ?? 1,
+    volAvgBars: defaults.value.volAvgBars ?? 20,
+    scoreHma18Turn: defaults.value.scoreHma18Turn ?? 25,
+    scoreOrc: defaults.value.scoreOrc ?? 25,
+    scorePtr: defaults.value.scorePtr ?? 25,
+    scoreVolume: defaults.value.scoreVolume ?? 15,
+    scoreHma77: defaults.value.scoreHma77 ?? 10,
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(`${STORE}.${period}`) || 'null')
+    if (saved && typeof saved === 'object') Object.assign(base, saved)
+  } catch {}
+  Object.assign(params, base, { period })
+}
 
 function restoreDefaults() {
-  Object.assign(params, {
-    date: '',
-    market: 'listed_otc',
-    minScore: defaults.value.minScore ?? 80,
-    rangeBars: defaults.value.rangeBars,
-    rangeMaxPct: defaults.value.rangeMaxPct,
-    hma18TurnBars: defaults.value.hma18TurnBars,
-    orcCrossBars: defaults.value.orcCrossBars,
-    ptrCrossBars: defaults.value.ptrCrossBars,
-    volRatio: defaults.value.volRatio,
-    biasMaxPct: defaults.value.biasMaxPct,
-    excludeOrcAbove: defaults.value.excludeOrcAbove,
-    excludeBiasAbove: defaults.value.excludeBiasAbove,
-    excludeReturnPct: defaults.value.excludeReturnPct,
-  })
+  try { localStorage.removeItem(`${STORE}.${params.period}`) } catch {}
+  applySaved(params.period)
+}
+
+function setPeriod(period) {
+  if (period === params.period) return
+  persist(params.period)
+  applySaved(period)
+  result.value = null
 }
 
 async function loadMeta() {
@@ -50,9 +115,9 @@ async function loadMeta() {
     const json = await api.meta()
     defaults.value = json?.defaults || {}
     items.value = json?.items || []
-    restoreDefaults()
+    applySaved(params.period)
   } catch {
-    restoreDefaults()
+    applySaved(params.period)
   }
 }
 
@@ -68,7 +133,8 @@ async function runScan() {
   loading.value = true
   error.value = ''
   try {
-    result.value = await api.scan({ ...params })
+    persist()
+    result.value = await api.scan({ ...tunable(), date: params.date, market: params.market, period: params.period })
   } catch (err) {
     result.value = null
     error.value = err?.status === 401
@@ -100,7 +166,12 @@ function openChart(row, event) {
   event?.preventDefault?.()
   event?.stopPropagation?.()
   if (!row?.symbol) return
-  chartRow.value = { symbol: String(row.symbol), name: String(row.name || '') }
+  chartRow.value = { symbol: String(row.symbol), name: String(row.name || ''), period: params.period }
+}
+
+function fmtNum(v, digits = 2) {
+  const n = Number(v)
+  return Number.isFinite(n) ? n.toFixed(digits) : '—'
 }
 
 onMounted(async () => {
@@ -120,8 +191,7 @@ watch(
   <section>
     <header class="hero">
       <p class="lead">
-        尋找經過底部整理、近期剛放量轉強的上市上櫃股票，而不是已經大幅上漲的標的。
-        沿用主站多空線、ORC 與小不點 DIF，八項條件獨立計分，滿分 100，預設顯示 80 分以上。
+        多頭波段起漲選股：先找收盤貼近黃金切割線的相對低檔，再依多空線、ORC、小不點 DIF 與成交量獨立計分。日、週、月參數分開保存。
       </p>
     </header>
 
@@ -132,6 +202,18 @@ watch(
     <div v-else-if="!allowed" class="gate">
       <p>波段起漲引擎與選股策略相同，需 Pro 試用或訂閱。</p>
       <a class="cta-link" :href="PRICING_URL" target="_blank" rel="noopener noreferrer">查看方案</a>
+    </div>
+
+    <div class="periods" role="tablist" aria-label="週期">
+      <button
+        v-for="item in PERIODS"
+        :key="item.id"
+        type="button"
+        role="tab"
+        :aria-selected="params.period === item.id"
+        :class="{ on: params.period === item.id }"
+        @click="setPeriod(item.id)"
+      >{{ item.label }}</button>
     </div>
 
     <div class="toolbar">
@@ -151,6 +233,13 @@ watch(
         最低分數
         <input v-model.number="params.minScore" type="number" min="0" max="100" />
       </label>
+      <label>
+        排序
+        <select v-model="params.sort">
+          <option value="score">總分由高到低</option>
+          <option value="fib">距離黃金切割線由近到遠</option>
+        </select>
+      </label>
       <button type="button" class="cta" :disabled="loading" @click="runScan">
         {{ loading ? '掃描中…' : '一鍵評分選股' }}
       </button>
@@ -161,16 +250,26 @@ watch(
     </div>
 
     <div v-if="extraOpen" class="params">
-      <label>整理振幅上限 % <input v-model.number="params.rangeMaxPct" type="number" /></label>
-      <label>整理根數 <input v-model.number="params.rangeBars" type="number" /></label>
-      <label>多空18轉向上根數 <input v-model.number="params.hma18TurnBars" type="number" /></label>
-      <label>ORC 上穿觀察根數 <input v-model.number="params.orcCrossBars" type="number" /></label>
-      <label>小不點上穿根數 <input v-model.number="params.ptrCrossBars" type="number" /></label>
-      <label>量能倍率 <input v-model.number="params.volRatio" type="number" step="0.1" /></label>
-      <label>乖離上限 % <input v-model.number="params.biasMaxPct" type="number" /></label>
-      <label>排除 ORC 大於 <input v-model.number="params.excludeOrcAbove" type="number" /></label>
-      <label>排除乖離大於 % <input v-model.number="params.excludeBiasAbove" type="number" /></label>
-      <label>排除 20 日漲幅大於 % <input v-model.number="params.excludeReturnPct" type="number" /></label>
+      <label>黃金切割根數 <input v-model.number="params.fibBars" type="number" min="12" /></label>
+      <label>黃金切割比例 % <input v-model.number="params.fibRatioPct" type="number" min="0" max="100" /></label>
+      <label>距離切割線 ±% <input v-model.number="params.fibBandPct" type="number" min="0" step="0.1" /></label>
+      <label>ORC 週期 <input v-model.number="params.orcPeriod" type="number" min="2" /></label>
+      <label>ORC 門檻 <input v-model.number="params.orcLevel" type="number" /></label>
+      <label class="check">
+        剛向上突破門檻
+        <input
+          type="checkbox"
+          :checked="Number(params.orcJustCross) >= 1"
+          @change="params.orcJustCross = $event.target.checked ? 1 : 0"
+        />
+      </label>
+      <label>突破根數 <input v-model.number="params.orcCrossBars" type="number" min="1" /></label>
+      <label>均量根數 <input v-model.number="params.volAvgBars" type="number" min="2" /></label>
+      <label>多空18分數 <input v-model.number="params.scoreHma18Turn" type="number" min="0" /></label>
+      <label>ORC 分數 <input v-model.number="params.scoreOrc" type="number" min="0" /></label>
+      <label>小不點分數 <input v-model.number="params.scorePtr" type="number" min="0" /></label>
+      <label>成交量分數 <input v-model.number="params.scoreVolume" type="number" min="0" /></label>
+      <label>多空77分數 <input v-model.number="params.scoreHma77" type="number" min="0" /></label>
     </div>
 
     <p v-if="error" class="err">{{ error }}</p>
@@ -188,9 +287,11 @@ watch(
             <th>代號</th>
             <th>名稱</th>
             <th>收盤</th>
-            <th>漲跌</th>
+            <th>黃金切割</th>
+            <th>距離</th>
+            <th>ORC</th>
+            <th>DIF</th>
             <th>總分</th>
-            <th>等級</th>
           </tr>
         </thead>
         <tbody>
@@ -207,13 +308,15 @@ watch(
                 </button>
               </td>
               <td>{{ row.name }}</td>
-              <td class="num">{{ Number(row.close).toFixed(2) }}</td>
-              <td class="num" :class="pctClass(row.change_percent)">{{ fmtPct(row.change_percent) }}</td>
+              <td class="num">{{ fmtNum(row.close) }}</td>
+              <td class="num">{{ fmtNum(row.metrics?.fibPrice) }}</td>
+              <td class="num" :class="pctClass(row.metrics?.fibDistPct)">{{ fmtPct(row.metrics?.fibDistPct) }}</td>
+              <td class="num">{{ fmtNum(row.metrics?.orc) }}</td>
+              <td class="num">{{ fmtNum(row.metrics?.dif) }}</td>
               <td class="num score">{{ row.score }}</td>
-              <td>{{ row.grade_label }}</td>
             </tr>
             <tr v-if="openRow === row.symbol" class="detail">
-              <td colspan="6">
+              <td colspan="8">
                 <ul>
                   <li v-for="item in items" :key="item.key">
                     <span>{{ item.label }}</span>
@@ -221,7 +324,7 @@ watch(
                   </li>
                 </ul>
                 <button type="button" class="chart-link" @click="openChart(row, $event)">
-                  開技術分析全螢幕
+                  開{{ params.period === '1W' ? '週線' : params.period === '1M' ? '月線' : '日線' }}技術分析全螢幕
                 </button>
               </td>
             </tr>
@@ -235,6 +338,7 @@ watch(
         v-if="chartRow"
         :symbol="chartRow.symbol"
         :name="chartRow.name"
+        :period="chartRow.period"
         @close="chartRow = null"
       />
     </Teleport>
@@ -242,6 +346,30 @@ watch(
 </template>
 
 <style scoped>
+.periods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0;
+}
+.periods button {
+  min-height: 44px;
+  min-width: 72px;
+}
+.periods button.on {
+  background: linear-gradient(180deg, #f0d9a8, #e8c98a);
+  color: #1a1408;
+  border-color: transparent;
+  font-weight: 700;
+}
+.check {
+  justify-content: flex-end;
+}
+.check input {
+  min-height: 22px;
+  min-width: 22px;
+  width: 22px;
+}
 .lead {
   max-width: 46rem;
   color: var(--paper-dim);

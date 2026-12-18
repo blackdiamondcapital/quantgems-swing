@@ -5,6 +5,7 @@ import { MAIN_SITE_URL } from '../lib/siteLinks'
 const props = defineProps({
   symbol: { type: String, default: '' },
   name: { type: String, default: '' },
+  period: { type: String, default: '1D' },
 })
 
 const emit = defineEmits(['close'])
@@ -15,6 +16,8 @@ const src = computed(() => {
   if (code) u.searchParams.set('symbol', code)
   const label = String(props.name || '').trim()
   if (label) u.searchParams.set('name', label)
+  const period = String(props.period || '1D').toUpperCase()
+  if (period === '1W' || period === '1M') u.searchParams.set('period', period)
   u.searchParams.set('embed', '1')
   let token = ''
   try {

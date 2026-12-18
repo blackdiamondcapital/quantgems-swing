@@ -34,7 +34,7 @@ onMounted(async () => {
     <header class="top">
       <a class="brand" :href="MAIN_SITE_URL" target="_blank" rel="noopener noreferrer">
         <span class="kicker">QuantGems®</span>
-        <strong>波段起漲引擎</strong>
+        <strong>多頭波段起漲選股</strong>
       </a>
       <nav class="top-links">
         <a :href="MAIN_SITE_URL" target="_blank" rel="noopener noreferrer">QuantGems® 主站</a>
