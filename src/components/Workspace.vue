@@ -8,7 +8,7 @@ import { buildOAuthStartUrl } from '../lib/oauthStart'
 
 const ChartFullscreen = defineAsyncComponent(() => import('./ChartFullscreen.vue'))
 
-const STORE = 'qg.swing.bull.v1'
+const STORE = 'qg.swing.bull.v3'
 const PERIODS = [
   { id: '1D', label: '日線' },
   { id: '1W', label: '週線' },
@@ -19,52 +19,36 @@ const { isAuthenticated, user } = useAuth()
 const allowed = computed(() => canUseScreener(user.value))
 
 const defaults = ref({})
-const items = ref([])
 const params = reactive({
   date: '',
   market: 'listed_otc',
   period: '1D',
-  sort: 'score',
   minScore: 60,
   fibBars: 120,
   fibRatioPct: 79,
   fibBandPct: 3,
-  orcPeriod: 100,
-  orcLevel: 100,
-  orcJustCross: 0,
-  orcCrossBars: 1,
   volAvgBars: 20,
-  scoreHma18Turn: 25,
-  scoreOrc: 25,
-  scorePtr: 25,
-  scoreVolume: 15,
+  scoreHma18Turn: 35,
+  scorePtr: 35,
+  scoreVolume: 20,
   scoreHma77: 10,
 })
 const extraOpen = ref(false)
 const loading = ref(false)
 const error = ref('')
 const result = ref(null)
-const openRow = ref('')
-const chartRow = ref(null)
+const chartState = ref(null)
 
-const rows = computed(() => {
-  const list = [...(result.value?.data || [])]
-  if (params.sort === 'fib') {
-    list.sort((a, b) => Math.abs(Number(a.metrics?.fibDistPct)) - Math.abs(Number(b.metrics?.fibDistPct)))
-  } else {
-    list.sort((a, b) => b.score - a.score || String(a.symbol).localeCompare(String(b.symbol)))
-  }
-  return list
-})
+const rows = computed(() => [...(result.value?.data || [])])
 
 function tunable() {
   const {
-    minScore, fibBars, fibRatioPct, fibBandPct, orcPeriod, orcLevel, orcJustCross, orcCrossBars,
-    volAvgBars, scoreHma18Turn, scoreOrc, scorePtr, scoreVolume, scoreHma77,
+    minScore, fibBars, fibRatioPct, fibBandPct, volAvgBars,
+    scoreHma18Turn, scorePtr, scoreVolume, scoreHma77,
   } = params
   return {
-    minScore, fibBars, fibRatioPct, fibBandPct, orcPeriod, orcLevel, orcJustCross, orcCrossBars,
-    volAvgBars, scoreHma18Turn, scoreOrc, scorePtr, scoreVolume, scoreHma77,
+    minScore, fibBars, fibRatioPct, fibBandPct, volAvgBars,
+    scoreHma18Turn, scorePtr, scoreVolume, scoreHma77,
   }
 }
 
@@ -80,15 +64,10 @@ function applySaved(period) {
     fibBars: defaults.value.fibBars ?? 120,
     fibRatioPct: defaults.value.fibRatioPct ?? 79,
     fibBandPct: defaults.value.fibBandPct ?? 3,
-    orcPeriod: defaults.value.orcPeriod ?? 100,
-    orcLevel: defaults.value.orcLevel ?? 100,
-    orcJustCross: defaults.value.orcJustCross ?? 0,
-    orcCrossBars: defaults.value.orcCrossBars ?? 1,
     volAvgBars: defaults.value.volAvgBars ?? 20,
-    scoreHma18Turn: defaults.value.scoreHma18Turn ?? 25,
-    scoreOrc: defaults.value.scoreOrc ?? 25,
-    scorePtr: defaults.value.scorePtr ?? 25,
-    scoreVolume: defaults.value.scoreVolume ?? 15,
+    scoreHma18Turn: defaults.value.scoreHma18Turn ?? 35,
+    scorePtr: defaults.value.scorePtr ?? 35,
+    scoreVolume: defaults.value.scoreVolume ?? 20,
     scoreHma77: defaults.value.scoreHma77 ?? 10,
   }
   try {
@@ -114,7 +93,6 @@ async function loadMeta() {
   try {
     const json = await api.meta()
     defaults.value = json?.defaults || {}
-    items.value = json?.items || []
     applySaved(params.period)
   } catch {
     applySaved(params.period)
@@ -149,24 +127,22 @@ async function runScan() {
   }
 }
 
-function pctClass(v) {
-  const n = Number(v)
-  if (!Number.isFinite(n) || n === 0) return ''
-  return n > 0 ? 'is-up' : 'is-down'
-}
-
-function fmtPct(v) {
-  const n = Number(v)
-  if (!Number.isFinite(n)) return '—'
-  const sign = n > 0 ? '+' : ''
-  return `${sign}${n.toFixed(2)}%`
-}
-
 function openChart(row, event) {
   event?.preventDefault?.()
   event?.stopPropagation?.()
   if (!row?.symbol) return
-  chartRow.value = { symbol: String(row.symbol), name: String(row.name || ''), period: params.period }
+  const list = rows.value
+  const index = list.findIndex((item) => item.symbol === row.symbol)
+  chartState.value = {
+    index: Math.max(0, index),
+    period: params.period,
+    rows: list.map((item) => ({
+      symbol: item.symbol,
+      name: item.name,
+      close: item.close,
+      score: item.score,
+    })),
+  }
 }
 
 function fmtNum(v, digits = 2) {
@@ -191,7 +167,7 @@ watch(
   <section>
     <header class="hero">
       <p class="lead">
-        多頭波段起漲選股：先找收盤貼近黃金切割線的相對低檔，再依多空線、ORC、小不點 DIF 與成交量獨立計分。日、週、月參數分開保存。
+        多頭波段起漲選股：先留在黃金切割線附近的股票，再依多空線、小不點 DIF 與成交量獨立計分。一次只掃所選的日、週或月線。
       </p>
     </header>
 
@@ -233,13 +209,6 @@ watch(
         最低分數
         <input v-model.number="params.minScore" type="number" min="0" max="100" />
       </label>
-      <label>
-        排序
-        <select v-model="params.sort">
-          <option value="score">總分由高到低</option>
-          <option value="fib">距離黃金切割線由近到遠</option>
-        </select>
-      </label>
       <button type="button" class="cta" :disabled="loading" @click="runScan">
         {{ loading ? '掃描中…' : '一鍵評分選股' }}
       </button>
@@ -253,20 +222,8 @@ watch(
       <label>黃金切割根數 <input v-model.number="params.fibBars" type="number" min="12" /></label>
       <label>黃金切割比例 % <input v-model.number="params.fibRatioPct" type="number" min="0" max="100" /></label>
       <label>距離切割線 ±% <input v-model.number="params.fibBandPct" type="number" min="0" step="0.1" /></label>
-      <label>ORC 週期 <input v-model.number="params.orcPeriod" type="number" min="2" /></label>
-      <label>ORC 門檻 <input v-model.number="params.orcLevel" type="number" /></label>
-      <label class="check">
-        剛向上突破門檻
-        <input
-          type="checkbox"
-          :checked="Number(params.orcJustCross) >= 1"
-          @change="params.orcJustCross = $event.target.checked ? 1 : 0"
-        />
-      </label>
-      <label>突破根數 <input v-model.number="params.orcCrossBars" type="number" min="1" /></label>
       <label>均量根數 <input v-model.number="params.volAvgBars" type="number" min="2" /></label>
       <label>多空18分數 <input v-model.number="params.scoreHma18Turn" type="number" min="0" /></label>
-      <label>ORC 分數 <input v-model.number="params.scoreOrc" type="number" min="0" /></label>
       <label>小不點分數 <input v-model.number="params.scorePtr" type="number" min="0" /></label>
       <label>成交量分數 <input v-model.number="params.scoreVolume" type="number" min="0" /></label>
       <label>多空77分數 <input v-model.number="params.scoreHma77" type="number" min="0" /></label>
@@ -287,59 +244,33 @@ watch(
             <th>代號</th>
             <th>名稱</th>
             <th>收盤</th>
-            <th>黃金切割</th>
-            <th>距離</th>
-            <th>ORC</th>
-            <th>DIF</th>
             <th>總分</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
-          <template v-for="row in rows" :key="row.symbol">
-            <tr @click="openRow = openRow === row.symbol ? '' : row.symbol">
-              <td>
-                <button
-                  type="button"
-                  class="sym"
-                  title="技術分析全螢幕"
-                  @click="openChart(row, $event)"
-                >
-                  {{ row.symbol }}
-                </button>
-              </td>
-              <td>{{ row.name }}</td>
-              <td class="num">{{ fmtNum(row.close) }}</td>
-              <td class="num">{{ fmtNum(row.metrics?.fibPrice) }}</td>
-              <td class="num" :class="pctClass(row.metrics?.fibDistPct)">{{ fmtPct(row.metrics?.fibDistPct) }}</td>
-              <td class="num">{{ fmtNum(row.metrics?.orc) }}</td>
-              <td class="num">{{ fmtNum(row.metrics?.dif) }}</td>
-              <td class="num score">{{ row.score }}</td>
-            </tr>
-            <tr v-if="openRow === row.symbol" class="detail">
-              <td colspan="8">
-                <ul>
-                  <li v-for="item in items" :key="item.key">
-                    <span>{{ item.label }}</span>
-                    <b :class="row.hit?.[item.key] ? 'is-up' : ''">{{ row.points?.[item.key] || 0 }}</b>
-                  </li>
-                </ul>
-                <button type="button" class="chart-link" @click="openChart(row, $event)">
-                  開{{ params.period === '1W' ? '週線' : params.period === '1M' ? '月線' : '日線' }}技術分析全螢幕
-                </button>
-              </td>
-            </tr>
-          </template>
+          <tr v-for="row in rows" :key="row.symbol">
+            <td>
+              <button type="button" class="sym" @click="openChart(row, $event)">{{ row.symbol }}</button>
+            </td>
+            <td>{{ row.name }}</td>
+            <td class="num">{{ fmtNum(row.close) }}</td>
+            <td class="num score">{{ row.score }}</td>
+            <td>
+              <button type="button" class="chart-link" @click="openChart(row, $event)">查看圖表</button>
+            </td>
+          </tr>
         </tbody>
       </table>
       <p v-else-if="result && !loading" class="hint">{{ result.emptyReason || '沒有達到最低分數的股票。可把最低分數降到 60 試試。' }}</p>
     </div>
     <Teleport to="body">
       <ChartFullscreen
-        v-if="chartRow"
-        :symbol="chartRow.symbol"
-        :name="chartRow.name"
-        :period="chartRow.period"
-        @close="chartRow = null"
+        v-if="chartState"
+        :rows="chartState.rows"
+        :start-index="chartState.index"
+        :period="chartState.period"
+        @close="chartState = null"
       />
     </Teleport>
   </section>
@@ -414,7 +345,7 @@ input, select {
 table {
   width: 100%;
   border-collapse: collapse;
-  min-width: 640px;
+  min-width: 0;
 }
 th, td {
   text-align: left;
