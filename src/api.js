@@ -1,3 +1,11 @@
+function apiBase() {
+  const backend = String(import.meta.env.VITE_BACKEND_URL || '')
+    .trim()
+    .replace(/\/$/, '')
+  if (/^https?:\/\//i.test(backend)) return `${backend}/api`
+  return '/api'
+}
+
 function authHeaders() {
   try {
     const token = localStorage.getItem('quantgem_auth_token')
@@ -9,7 +17,7 @@ function authHeaders() {
 }
 
 async function request(path, options = {}) {
-  const res = await fetch(path, {
+  const res = await fetch(`${apiBase()}${path}`, {
     credentials: 'include',
     cache: 'no-store',
     headers: {
@@ -22,7 +30,12 @@ async function request(path, options = {}) {
   const json = await res.json().catch(() => ({}))
   if (!res.ok) {
     const detail = String(json?.error || json?.message || '').trim()
-    const err = new Error(detail || `HTTP ${res.status}`)
+    const timedOut = res.status === 502 || res.status === 503 || res.status === 504 || res.status === 524
+    const err = new Error(
+      timedOut
+        ? '掃描逾時：全市場評分第一次較久，請再按一次「一鍵評分選股」'
+        : (detail || `HTTP ${res.status}`),
+    )
     err.status = res.status
     err.payload = json
     throw err
@@ -31,7 +44,7 @@ async function request(path, options = {}) {
 }
 
 export const api = {
-  meta: () => request('/api/swing-engine/meta'),
+  meta: () => request('/swing-engine/meta'),
   scan: (params = {}) => {
     const qs = new URLSearchParams()
     Object.entries(params).forEach(([k, v]) => {
@@ -39,6 +52,6 @@ export const api = {
       qs.set(k, String(v))
     })
     const q = qs.toString()
-    return request(`/api/swing-engine${q ? `?${q}` : ''}`)
+    return request(`/swing-engine${q ? `?${q}` : ''}`)
   },
 }

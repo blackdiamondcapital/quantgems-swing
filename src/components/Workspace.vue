@@ -72,7 +72,9 @@ async function runScan() {
       ? '請先登入'
       : err?.status === 403
         ? '波段起漲引擎需 Pro 方案'
-        : (err?.message || '掃描失敗')
+        : (err?.status === 502 || err?.status === 504 || err?.status === 524)
+          ? '掃描逾時：全市場評分第一次較久，請再按一次「一鍵評分選股」'
+          : (err?.message || '掃描失敗')
   } finally {
     loading.value = false
   }
