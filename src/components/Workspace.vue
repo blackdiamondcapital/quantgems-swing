@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '../api'
 import { useAuth } from '../lib/auth'
 import { canUseScreener } from '../utils/planAccess'
@@ -91,7 +91,17 @@ function fmtPct(v) {
   return `${sign}${n.toFixed(2)}%`
 }
 
-onMounted(loadMeta)
+onMounted(async () => {
+  await loadMeta()
+})
+
+watch(
+  () => [isAuthenticated.value, allowed.value],
+  ([okAuth, okPlan]) => {
+    if (okAuth && okPlan && !result.value && !loading.value) runScan()
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -152,9 +162,12 @@ onMounted(loadMeta)
     </div>
 
     <p v-if="error" class="err">{{ error }}</p>
+    <p v-else-if="loading" class="hint">正在掃描上市／上櫃日線，約需數十秒…</p>
     <p v-else-if="result" class="hint">
       基準日 {{ result.asOfDate }} · 掃描 {{ result.scanned }} 檔 · 入選 {{ result.count }} 檔
+      <template v-if="result.emptyReason"> · {{ result.emptyReason }}</template>
     </p>
+    <p v-else class="hint">請按「一鍵評分選股」掃描全市場。</p>
 
     <div class="table-wrap">
       <table v-if="rows.length">
@@ -198,7 +211,7 @@ onMounted(loadMeta)
           </template>
         </tbody>
       </table>
-      <p v-else-if="result && !loading" class="hint">沒有達到最低分數的股票。</p>
+      <p v-else-if="result && !loading" class="hint">{{ result.emptyReason || '沒有達到最低分數的股票。可把最低分數降到 60 試試。' }}</p>
     </div>
   </section>
 </template>
