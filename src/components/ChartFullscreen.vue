@@ -10,7 +10,7 @@ const props = defineProps({
 const emit = defineEmits(['close'])
 
 const src = computed(() => {
-  const u = new URL('technical-analysis', MAIN_SITE_URL)
+  const u = new URL('/', MAIN_SITE_URL)
   const code = String(props.symbol || '').trim()
   if (code) u.searchParams.set('symbol', code)
   const label = String(props.name || '').trim()
