@@ -45,6 +45,11 @@ async function request(path, options = {}) {
 
 export const api = {
   meta: () => request('/swing-engine/meta'),
+  priceHistory: (symbol, period = '1D') => {
+    const code = encodeURIComponent(String(symbol || '').trim())
+    const qs = new URLSearchParams({ period: String(period || '1D') })
+    return request(`/stocks/${code}/price-history?${qs}`)
+  },
   scan: (params = {}) => {
     const qs = new URLSearchParams()
     Object.entries(params).forEach(([k, v]) => {

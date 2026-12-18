@@ -1,10 +1,12 @@
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '../api'
 import { useAuth } from '../lib/auth'
 import { canUseScreener } from '../utils/planAccess'
-import { PRICING_URL, technicalAnalysisFullscreenUrl } from '../lib/siteLinks'
+import { PRICING_URL } from '../lib/siteLinks'
 import { buildOAuthStartUrl } from '../lib/oauthStart'
+
+const ChartFullscreen = defineAsyncComponent(() => import('./ChartFullscreen.vue'))
 
 const { isAuthenticated, user } = useAuth()
 const allowed = computed(() => canUseScreener(user.value))
@@ -21,6 +23,7 @@ const loading = ref(false)
 const error = ref('')
 const result = ref(null)
 const openRow = ref('')
+const chartRow = ref(null)
 
 const rows = computed(() => result.value?.data || [])
 
@@ -91,6 +94,13 @@ function fmtPct(v) {
   if (!Number.isFinite(n)) return '—'
   const sign = n > 0 ? '+' : ''
   return `${sign}${n.toFixed(2)}%`
+}
+
+function openChart(row, event) {
+  event?.preventDefault?.()
+  event?.stopPropagation?.()
+  if (!row?.symbol) return
+  chartRow.value = { symbol: String(row.symbol), name: String(row.name || '') }
 }
 
 onMounted(async () => {
@@ -188,11 +198,9 @@ watch(
             <tr @click="openRow = openRow === row.symbol ? '' : row.symbol">
               <td>
                 <a
-                  :href="technicalAnalysisFullscreenUrl(row.symbol, row.name)"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title="開主站技術分析全螢幕"
-                  @click.stop
+                  href="#"
+                  title="技術分析全螢幕"
+                  @click="openChart(row, $event)"
                 >
                   {{ row.symbol }}
                 </a>
@@ -211,14 +219,9 @@ watch(
                     <b :class="row.hit?.[item.key] ? 'is-up' : ''">{{ row.points?.[item.key] || 0 }}</b>
                   </li>
                 </ul>
-                <a
-                  class="chart-link"
-                  :href="technicalAnalysisFullscreenUrl(row.symbol, row.name)"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  開主站技術分析全螢幕
-                </a>
+                <button type="button" class="chart-link" @click="openChart(row, $event)">
+                  開技術分析全螢幕
+                </button>
               </td>
             </tr>
           </template>
@@ -226,6 +229,14 @@ watch(
       </table>
       <p v-else-if="result && !loading" class="hint">{{ result.emptyReason || '沒有達到最低分數的股票。可把最低分數降到 60 試試。' }}</p>
     </div>
+    <Teleport to="body">
+      <ChartFullscreen
+        v-if="chartRow"
+        :symbol="chartRow.symbol"
+        :name="chartRow.name"
+        @close="chartRow = null"
+      />
+    </Teleport>
   </section>
 </template>
 
@@ -320,5 +331,10 @@ tbody tr { cursor: pointer; }
   display: inline-block;
   margin-top: 10px;
   color: var(--brass);
+  background: none;
+  border: 0;
+  padding: 0;
+  min-height: 44px;
+  cursor: pointer;
 }
 </style>
