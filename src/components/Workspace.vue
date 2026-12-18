@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { api } from '../api'
 import { useAuth } from '../lib/auth'
 import { canUseScreener } from '../utils/planAccess'
-import { MAIN_SITE_URL, PRICING_URL, stockPublicUrl } from '../lib/siteLinks'
+import { PRICING_URL, technicalAnalysisFullscreenUrl } from '../lib/siteLinks'
 import { buildOAuthStartUrl } from '../lib/oauthStart'
 
 const { isAuthenticated, user } = useAuth()
@@ -187,7 +187,13 @@ watch(
           <template v-for="row in rows" :key="row.symbol">
             <tr @click="openRow = openRow === row.symbol ? '' : row.symbol">
               <td>
-                <a :href="stockPublicUrl(row.symbol)" target="_blank" rel="noopener noreferrer" @click.stop>
+                <a
+                  :href="technicalAnalysisFullscreenUrl(row.symbol, row.name)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="開主站技術分析全螢幕"
+                  @click.stop
+                >
                   {{ row.symbol }}
                 </a>
               </td>
@@ -205,8 +211,13 @@ watch(
                     <b :class="row.hit?.[item.key] ? 'is-up' : ''">{{ row.points?.[item.key] || 0 }}</b>
                   </li>
                 </ul>
-                <a class="chart-link" :href="`${MAIN_SITE_URL}technical-analysis`" target="_blank" rel="noopener noreferrer">
-                  開主站技術分析
+                <a
+                  class="chart-link"
+                  :href="technicalAnalysisFullscreenUrl(row.symbol, row.name)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  開主站技術分析全螢幕
                 </a>
               </td>
             </tr>
