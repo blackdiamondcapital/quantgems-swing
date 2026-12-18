@@ -67,8 +67,8 @@ onUnmounted(() => {
 }
 .close {
   position: absolute;
-  top: calc(8px + env(safe-area-inset-top, 0px));
-  right: max(10px, env(safe-area-inset-right, 0px));
+  left: max(10px, env(safe-area-inset-left, 0px));
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   z-index: 2;
   min-height: 40px;
   padding: 0 16px;
