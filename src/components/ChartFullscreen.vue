@@ -51,7 +51,8 @@ onUnmounted(() => {
       class="frame"
       :src="src"
       title="QuantGems 技術分析"
-      allow="fullscreen; microphone"
+      referrerpolicy="no-referrer"
+      sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals"
     />
   </div>
 </template>

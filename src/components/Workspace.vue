@@ -197,13 +197,14 @@ watch(
           <template v-for="row in rows" :key="row.symbol">
             <tr @click="openRow = openRow === row.symbol ? '' : row.symbol">
               <td>
-                <a
-                  href="#"
+                <button
+                  type="button"
+                  class="sym"
                   title="技術分析全螢幕"
                   @click="openChart(row, $event)"
                 >
                   {{ row.symbol }}
-                </a>
+                </button>
               </td>
               <td>{{ row.name }}</td>
               <td class="num">{{ Number(row.close).toFixed(2) }}</td>
@@ -299,6 +300,16 @@ th { color: var(--brass); font-size: 11px; letter-spacing: 0.12em; }
 .is-up { color: var(--up); }
 .is-down { color: var(--down); }
 a { color: var(--ivory-bright); }
+.sym {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--ivory-bright);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  min-height: 44px;
+}
 tbody tr { cursor: pointer; }
 .detail td { background: rgba(232, 201, 138, 0.05); }
 .detail ul {
