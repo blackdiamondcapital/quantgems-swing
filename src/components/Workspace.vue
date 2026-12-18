@@ -124,7 +124,7 @@ watch(
 
     <div class="toolbar">
       <label>
-        基準日
+        基準日（空白＝最近交易日）
         <input v-model="params.date" type="date" />
       </label>
       <label>
