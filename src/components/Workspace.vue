@@ -236,7 +236,7 @@ watch(
       <table v-if="rows.length">
         <thead>
           <tr>
-            <th>
+            <th class="pick">
               <input type="checkbox" :checked="rows.length > 0 && selected.size === rows.length" @change="toggleAll" />
             </th>
             <th>股票代號</th>
@@ -246,7 +246,7 @@ watch(
         </thead>
         <tbody>
           <tr v-for="row in rows" :key="row.symbol" @click="openChart(row, $event)">
-            <td @click.stop>
+            <td class="pick" @click.stop>
               <input type="checkbox" :checked="selected.has(row.symbol)" @change="toggleRow(row.symbol)" />
             </td>
             <td>
@@ -325,7 +325,8 @@ label {
   letter-spacing: 0.08em;
   color: var(--brass);
 }
-input, select {
+.toolbar input,
+.toolbar select {
   min-height: 40px;
   min-width: 7.5rem;
   border: 1px solid var(--line);
@@ -333,6 +334,21 @@ input, select {
   background: rgba(8, 15, 28, 0.7);
   color: var(--ivory);
   padding: 0 10px;
+}
+.pick {
+  width: 40px;
+  text-align: center;
+  vertical-align: middle;
+}
+.pick input {
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  min-height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: #d4af6e;
+  cursor: pointer;
 }
 .err { color: var(--up); }
 .hint { color: var(--muted); font-size: 13px; }
