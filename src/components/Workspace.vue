@@ -8,11 +8,25 @@ import { buildOAuthStartUrl } from '../lib/oauthStart'
 
 const ChartFullscreen = defineAsyncComponent(() => import('./ChartFullscreen.vue'))
 
-const STORE = 'qg.swing.bull.v4'
+const STORE = 'qg.swing.bull.v5'
 const PERIODS = [
   { id: '1D', label: '日線' },
   { id: '1W', label: '週線' },
   { id: '1M', label: '月線' },
+]
+const PARAM_KEYS = [
+  'minScore',
+  'fibBars',
+  'fibLoPct',
+  'fibHiPct',
+  'hma18Period',
+  'hma77Period',
+  'scoreHma18Cross',
+  'scoreHma77Cross',
+  'scoreHmaGolden',
+  'scorePtrDifGt0',
+  'scoreMagicK',
+  'scoreFib',
 ]
 
 const { isAuthenticated, user } = useAuth()
@@ -24,7 +38,19 @@ const params = reactive({
   market: 'listed_otc',
   period: '1D',
   minScore: 60,
+  fibBars: 120,
+  fibLoPct: 62,
+  fibHiPct: 100,
+  hma18Period: 18,
+  hma77Period: 77,
+  scoreHma18Cross: 15,
+  scoreHma77Cross: 20,
+  scoreHmaGolden: 25,
+  scorePtrDifGt0: 10,
+  scoreMagicK: 10,
+  scoreFib: 20,
 })
+const extraOpen = ref(false)
 const loading = ref(false)
 const error = ref('')
 const notice = ref('')
@@ -35,18 +61,40 @@ const adding = ref(false)
 
 const rows = computed(() => [...(result.value?.data || [])])
 
+function tunable() {
+  const out = {}
+  for (const key of PARAM_KEYS) out[key] = params[key]
+  return out
+}
+
 function persist(period = params.period) {
   try {
-    localStorage.setItem(`${STORE}.${period}`, JSON.stringify({ minScore: params.minScore }))
+    localStorage.setItem(`${STORE}.${period}`, JSON.stringify(tunable()))
   } catch {}
 }
 
 function applySaved(period) {
-  const base = { minScore: defaults.value.minScore ?? 60 }
+  const base = {
+    minScore: defaults.value.minScore ?? 60,
+    fibBars: defaults.value.fibBars ?? 120,
+    fibLoPct: defaults.value.fibLoPct ?? 62,
+    fibHiPct: defaults.value.fibHiPct ?? 100,
+    hma18Period: defaults.value.hma18Period ?? 18,
+    hma77Period: defaults.value.hma77Period ?? 77,
+    scoreHma18Cross: defaults.value.scoreHma18Cross ?? 15,
+    scoreHma77Cross: defaults.value.scoreHma77Cross ?? 20,
+    scoreHmaGolden: defaults.value.scoreHmaGolden ?? 25,
+    scorePtrDifGt0: defaults.value.scorePtrDifGt0 ?? 10,
+    scoreMagicK: defaults.value.scoreMagicK ?? 10,
+    scoreFib: defaults.value.scoreFib ?? 20,
+  }
   try {
     const saved = JSON.parse(localStorage.getItem(`${STORE}.${period}`) || 'null')
-    if (saved && typeof saved === 'object' && Number.isFinite(Number(saved.minScore))) {
-      base.minScore = Math.min(100, Math.max(0, Math.round(Number(saved.minScore))))
+    if (saved && typeof saved === 'object') {
+      for (const key of PARAM_KEYS) {
+        if (!Number.isFinite(Number(saved[key]))) continue
+        base[key] = Math.round(Number(saved[key]))
+      }
     }
   } catch {}
   Object.assign(params, base, { period })
@@ -88,7 +136,7 @@ async function runScan() {
   try {
     persist()
     result.value = await api.scan({
-      minScore: params.minScore,
+      ...tunable(),
       date: params.date,
       market: params.market,
       period: params.period,
@@ -219,8 +267,25 @@ watch(
       <button type="button" class="cta" :disabled="loading" @click="runScan">
         {{ loading ? '掃描中…' : '一鍵評分選股' }}
       </button>
-      <button type="button" class="ghost" @click="restoreDefaults">恢復 60 分</button>
+      <button type="button" class="ghost" @click="restoreDefaults">恢復預設值</button>
+      <button type="button" class="ghost" @click="extraOpen = !extraOpen">
+        {{ extraOpen ? '收合參數' : '調整參數' }}
+      </button>
       <button type="button" class="ghost" :disabled="adding || !rows.length" @click="addChecked">勾選加入自選</button>
+    </div>
+
+    <div v-if="extraOpen" class="params">
+      <label>黃金切割根數 <input v-model.number="params.fibBars" type="number" min="12" max="500" /></label>
+      <label>切割下限 % <input v-model.number="params.fibLoPct" type="number" min="0" max="100" /></label>
+      <label>切割上限 % <input v-model.number="params.fibHiPct" type="number" min="0" max="100" /></label>
+      <label>多空 18 週期 <input v-model.number="params.hma18Period" type="number" min="2" max="200" /></label>
+      <label>多空 77 週期 <input v-model.number="params.hma77Period" type="number" min="2" max="200" /></label>
+      <label>站上 18 分數 <input v-model.number="params.scoreHma18Cross" type="number" min="0" max="100" /></label>
+      <label>站上 77 分數 <input v-model.number="params.scoreHma77Cross" type="number" min="0" max="100" /></label>
+      <label>多空金叉分數 <input v-model.number="params.scoreHmaGolden" type="number" min="0" max="100" /></label>
+      <label>小不點分數 <input v-model.number="params.scorePtrDifGt0" type="number" min="0" max="100" /></label>
+      <label>神奇 K 分數 <input v-model.number="params.scoreMagicK" type="number" min="0" max="100" /></label>
+      <label>黃金切割分數 <input v-model.number="params.scoreFib" type="number" min="0" max="100" /></label>
     </div>
 
     <p v-if="error" class="err">{{ error }}</p>
@@ -326,7 +391,8 @@ label {
   color: var(--brass);
 }
 .toolbar input,
-.toolbar select {
+.toolbar select,
+.params input {
   min-height: 40px;
   min-width: 7.5rem;
   border: 1px solid var(--line);
