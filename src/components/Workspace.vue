@@ -8,7 +8,7 @@ import { buildOAuthStartUrl } from '../lib/oauthStart'
 
 const ChartFullscreen = defineAsyncComponent(() => import('./ChartFullscreen.vue'))
 
-const STORE = 'qg.swing.bull.v6'
+const STORE = 'qg.swing.bull.v7'
 const PERIODS = [
   { id: '1D', label: '日線' },
   { id: '1W', label: '週線' },
@@ -23,13 +23,12 @@ const PARAM_KEYS = [
   'hma77Period',
   'orcPeriod',
   'orcLevel',
+  'scoreOrc',
   'scoreHma18Cross',
   'scoreHma77Cross',
-  'scoreHmaGolden',
-  'scorePtrDifGt0',
-  'scoreMagicK',
   'scoreFib',
-  'scoreOrc',
+  'scoreMagicK',
+  'scorePtrDifGt0',
 ]
 
 const { isAuthenticated, user } = useAuth()
@@ -48,13 +47,12 @@ const params = reactive({
   hma77Period: 77,
   orcPeriod: 100,
   orcLevel: 100,
+  scoreOrc: 20,
   scoreHma18Cross: 15,
   scoreHma77Cross: 15,
-  scoreHmaGolden: 20,
+  scoreFib: 20,
+  scoreMagicK: 20,
   scorePtrDifGt0: 10,
-  scoreMagicK: 10,
-  scoreFib: 15,
-  scoreOrc: 15,
 })
 const extraOpen = ref(false)
 const loading = ref(false)
@@ -89,13 +87,12 @@ function applySaved(period) {
     hma77Period: defaults.value.hma77Period ?? 77,
     orcPeriod: defaults.value.orcPeriod ?? 100,
     orcLevel: defaults.value.orcLevel ?? 100,
+    scoreOrc: defaults.value.scoreOrc ?? 20,
     scoreHma18Cross: defaults.value.scoreHma18Cross ?? 15,
     scoreHma77Cross: defaults.value.scoreHma77Cross ?? 15,
-    scoreHmaGolden: defaults.value.scoreHmaGolden ?? 20,
+    scoreFib: defaults.value.scoreFib ?? 20,
+    scoreMagicK: defaults.value.scoreMagicK ?? 20,
     scorePtrDifGt0: defaults.value.scorePtrDifGt0 ?? 10,
-    scoreMagicK: defaults.value.scoreMagicK ?? 10,
-    scoreFib: defaults.value.scoreFib ?? 15,
-    scoreOrc: defaults.value.scoreOrc ?? 15,
   }
   try {
     const saved = JSON.parse(localStorage.getItem(`${STORE}.${period}`) || 'null')
@@ -283,13 +280,12 @@ onMounted(async () => {
       <label>多空 77 週期 <input v-model.number="params.hma77Period" type="number" min="2" max="200" /></label>
       <label>ORC 週期 <input v-model.number="params.orcPeriod" type="number" min="2" max="300" /></label>
       <label>ORC 門檻 <input v-model.number="params.orcLevel" type="number" min="-500" max="500" /></label>
+      <label>ORC 分數 <input v-model.number="params.scoreOrc" type="number" min="0" max="100" /></label>
       <label>站上 18 分數 <input v-model.number="params.scoreHma18Cross" type="number" min="0" max="100" /></label>
       <label>站上 77 分數 <input v-model.number="params.scoreHma77Cross" type="number" min="0" max="100" /></label>
-      <label>多空金叉分數 <input v-model.number="params.scoreHmaGolden" type="number" min="0" max="100" /></label>
-      <label>小不點分數 <input v-model.number="params.scorePtrDifGt0" type="number" min="0" max="100" /></label>
-      <label>神奇 K 分數 <input v-model.number="params.scoreMagicK" type="number" min="0" max="100" /></label>
       <label>黃金切割分數 <input v-model.number="params.scoreFib" type="number" min="0" max="100" /></label>
-      <label>ORC 分數 <input v-model.number="params.scoreOrc" type="number" min="0" max="100" /></label>
+      <label>神奇 K 分數 <input v-model.number="params.scoreMagicK" type="number" min="0" max="100" /></label>
+      <label>小不點分數 <input v-model.number="params.scorePtrDifGt0" type="number" min="0" max="100" /></label>
     </div>
 
     <p v-if="error" class="err">{{ error }}</p>
