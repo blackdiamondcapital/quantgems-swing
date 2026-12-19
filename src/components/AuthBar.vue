@@ -5,7 +5,6 @@ import { PRICING_URL } from '../lib/siteLinks'
 
 const {
   isAuthenticated,
-  displayName,
   planLabel,
   logout,
 } = useAuth()
@@ -22,10 +21,7 @@ async function handleLogout() {
 <template>
   <div class="auth-bar">
     <template v-if="isAuthenticated">
-      <span class="auth-user">
-        <span class="auth-name">{{ displayName }}</span>
-        <span class="plan-pill">{{ planLabel }}</span>
-      </span>
+      <span class="plan-pill">{{ planLabel }}</span>
       <a
         class="btn-auth subscribe"
         :href="PRICING_URL"
@@ -61,21 +57,6 @@ async function handleLogout() {
   align-items: center;
   gap: 0.4rem;
   flex-shrink: 0;
-}
-
-.auth-user {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  max-width: 12rem;
-}
-
-.auth-name {
-  font-size: 0.82rem;
-  color: var(--paper-dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .plan-pill {
@@ -121,14 +102,6 @@ a.btn-auth {
   .plan-pill,
   .btn-auth.subscribe {
     display: none;
-  }
-
-  .auth-user {
-    max-width: 7.5rem;
-  }
-
-  .auth-name {
-    font-size: 0.78rem;
   }
 
   .login-label-full { display: none; }
