@@ -30,7 +30,7 @@ async function request(path, options = {}) {
       ...options,
     })
   } catch {
-    const err = new Error('掃描逾時：週線／月線第一次較久，連線被中斷，請再按一次「一鍵評分選股」')
+    const err = new Error('掃描逾時：週線／月線第一次較久，連線被中斷，請再按一次「一鍵選股」')
     err.status = 524
     throw err
   }
@@ -40,7 +40,7 @@ async function request(path, options = {}) {
     const timedOut = res.status === 502 || res.status === 503 || res.status === 504 || res.status === 524
     const err = new Error(
       timedOut
-        ? '掃描逾時：全市場評分第一次較久，請再按一次「一鍵評分選股」'
+        ? '掃描逾時：全市場掃描第一次較久，請再按一次「一鍵選股」'
         : (detail || `HTTP ${res.status}`),
     )
     err.status = res.status

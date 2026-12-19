@@ -34,7 +34,7 @@ onMounted(async () => {
     <header class="top">
       <a class="brand" :href="MAIN_SITE_URL" target="_blank" rel="noopener noreferrer">
         <span class="kicker">QuantGems®</span>
-        <strong>多頭波段起漲選股</strong>
+        <strong>波段起漲引擎</strong>
       </a>
       <nav class="top-links">
         <a :href="MAIN_SITE_URL" target="_blank" rel="noopener noreferrer">QuantGems® 主站</a>
@@ -44,7 +44,7 @@ onMounted(async () => {
     <p v-if="authStatus" class="auth-status">{{ authStatus }}</p>
     <Workspace />
     <footer class="foot">
-      評分代表技術條件符合程度，不代表上漲機率。僅供研究參考，非投資建議。
+      僅供研究參考，非投資建議。
     </footer>
   </div>
 </template>

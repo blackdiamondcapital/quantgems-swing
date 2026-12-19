@@ -8,27 +8,36 @@ import { buildOAuthStartUrl } from '../lib/oauthStart'
 
 const ChartFullscreen = defineAsyncComponent(() => import('./ChartFullscreen.vue'))
 
-const STORE = 'qg.swing.bull.v7'
+const STORE = 'qg.swing.bull.v8'
 const PERIODS = [
-  { id: '1D', label: '日線' },
-  { id: '1W', label: '週線' },
-  { id: '1M', label: '月線' },
+  { id: '1D', label: '日' },
+  { id: '1W', label: '週' },
+  { id: '1M', label: '月' },
 ]
-const PARAM_KEYS = [
-  'minScore',
+const DIF_POSITIONS = [
+  { id: 'any', label: '不限' },
+  { id: 'gt0', label: '大於 0' },
+  { id: 'lt0', label: '小於 0' },
+]
+const BOOL_KEYS = [
+  'useOrc',
+  'useHma18Cross',
+  'useHma77Cross',
+  'useHmaGolden',
+  'usePtrDifUp',
+  'useMagicK',
+  'useFib',
+]
+const NUM_KEYS = [
+  'orcPeriod',
+  'orcLevel',
+  'hma18Period',
+  'hma77Period',
+  'ptrFastPeriod',
+  'ptrSlowPeriod',
   'fibBars',
   'fibLoPct',
   'fibHiPct',
-  'hma18Period',
-  'hma77Period',
-  'orcPeriod',
-  'orcLevel',
-  'scoreOrc',
-  'scoreHma18Cross',
-  'scoreHma77Cross',
-  'scoreFib',
-  'scoreMagicK',
-  'scorePtrDifGt0',
 ]
 
 const { isAuthenticated, user } = useAuth()
@@ -39,21 +48,25 @@ const params = reactive({
   date: '',
   market: 'listed_otc',
   period: '1D',
-  minScore: 60,
+  useOrc: true,
+  useHma18Cross: true,
+  useHma77Cross: true,
+  useHmaGolden: true,
+  usePtrDifUp: true,
+  ptrDifPos: 'any',
+  useMagicK: true,
+  useFib: true,
+  orcPeriod: 100,
+  orcLevel: 100,
+  hma18Period: 18,
+  hma77Period: 77,
+  ptrFastPeriod: 130,
+  ptrSlowPeriod: 140,
   fibBars: 120,
   fibLoPct: 62,
   fibHiPct: 100,
-  hma18Period: 18,
-  hma77Period: 77,
-  orcPeriod: 100,
-  orcLevel: 100,
-  scoreOrc: 20,
-  scoreHma18Cross: 15,
-  scoreHma77Cross: 15,
-  scoreFib: 20,
-  scoreMagicK: 20,
-  scorePtrDifGt0: 10,
 })
+
 const extraOpen = ref(false)
 const loading = ref(false)
 const error = ref('')
@@ -64,10 +77,12 @@ const selected = ref(new Set())
 const adding = ref(false)
 
 const rows = computed(() => [...(result.value?.data || [])])
+const checkedCount = computed(() => BOOL_KEYS.filter((key) => Boolean(params[key])).length)
 
 function tunable() {
-  const out = {}
-  for (const key of PARAM_KEYS) out[key] = params[key]
+  const out = { ptrDifPos: params.ptrDifPos }
+  for (const key of BOOL_KEYS) out[key] = Boolean(params[key])
+  for (const key of NUM_KEYS) out[key] = params[key]
   return out
 }
 
@@ -79,25 +94,34 @@ function persist(period = params.period) {
 
 function applySaved(period) {
   const base = {
-    minScore: defaults.value.minScore ?? 60,
+    useOrc: defaults.value.useOrc ?? true,
+    useHma18Cross: defaults.value.useHma18Cross ?? true,
+    useHma77Cross: defaults.value.useHma77Cross ?? true,
+    useHmaGolden: defaults.value.useHmaGolden ?? true,
+    usePtrDifUp: defaults.value.usePtrDifUp ?? true,
+    ptrDifPos: defaults.value.ptrDifPos ?? 'any',
+    useMagicK: defaults.value.useMagicK ?? true,
+    useFib: defaults.value.useFib ?? true,
+    orcPeriod: defaults.value.orcPeriod ?? 100,
+    orcLevel: defaults.value.orcLevel ?? 100,
+    hma18Period: defaults.value.hma18Period ?? 18,
+    hma77Period: defaults.value.hma77Period ?? 77,
+    ptrFastPeriod: defaults.value.ptrFastPeriod ?? 130,
+    ptrSlowPeriod: defaults.value.ptrSlowPeriod ?? 140,
     fibBars: defaults.value.fibBars ?? 120,
     fibLoPct: defaults.value.fibLoPct ?? 62,
     fibHiPct: defaults.value.fibHiPct ?? 100,
-    hma18Period: defaults.value.hma18Period ?? 18,
-    hma77Period: defaults.value.hma77Period ?? 77,
-    orcPeriod: defaults.value.orcPeriod ?? 100,
-    orcLevel: defaults.value.orcLevel ?? 100,
-    scoreOrc: defaults.value.scoreOrc ?? 20,
-    scoreHma18Cross: defaults.value.scoreHma18Cross ?? 15,
-    scoreHma77Cross: defaults.value.scoreHma77Cross ?? 15,
-    scoreFib: defaults.value.scoreFib ?? 20,
-    scoreMagicK: defaults.value.scoreMagicK ?? 20,
-    scorePtrDifGt0: defaults.value.scorePtrDifGt0 ?? 10,
   }
   try {
     const saved = JSON.parse(localStorage.getItem(`${STORE}.${period}`) || 'null')
     if (saved && typeof saved === 'object') {
-      for (const key of PARAM_KEYS) {
+      for (const key of BOOL_KEYS) {
+        if (typeof saved[key] === 'boolean') base[key] = saved[key]
+      }
+      if (saved.ptrDifPos === 'any' || saved.ptrDifPos === 'gt0' || saved.ptrDifPos === 'lt0') {
+        base.ptrDifPos = saved.ptrDifPos
+      }
+      for (const key of NUM_KEYS) {
         if (!Number.isFinite(Number(saved[key]))) continue
         base[key] = Math.round(Number(saved[key]))
       }
@@ -111,11 +135,17 @@ function restoreDefaults() {
   applySaved(params.period)
 }
 
+function setAllConditions(checked) {
+  for (const key of BOOL_KEYS) params[key] = checked
+  persist()
+}
+
 function setPeriod(period) {
   if (period === params.period) return
   persist(params.period)
   applySaved(period)
   result.value = null
+  error.value = ''
 }
 
 async function loadMeta() {
@@ -137,8 +167,13 @@ async function runScan() {
     window.open(PRICING_URL, '_blank', 'noopener,noreferrer')
     return
   }
+  if (!checkedCount.value) {
+    error.value = '請至少勾選一項選股條件'
+    return
+  }
   loading.value = true
   error.value = ''
+  notice.value = ''
   try {
     persist()
     result.value = await api.scan({
@@ -148,7 +183,6 @@ async function runScan() {
       period: params.period,
     })
     selected.value = new Set((result.value?.data || []).map((row) => row.symbol))
-    notice.value = ''
   } catch (err) {
     result.value = null
     error.value = err?.status === 401
@@ -156,14 +190,14 @@ async function runScan() {
       : err?.status === 403
         ? '波段起漲引擎需 Pro 方案'
         : (err?.status === 502 || err?.status === 504 || err?.status === 524)
-          ? '掃描逾時：全市場評分第一次較久，請再按一次「一鍵評分選股」'
-          : (err?.message || '掃描失敗')
+          ? '掃描逾時：全市場掃描第一次較久，請再按一次「一鍵選股」'
+          : (err?.message || '選股失敗')
   } finally {
     loading.value = false
   }
 }
 
-function openChart(row, event) {
+function openChart(row, event, autoPlay = false) {
   event?.preventDefault?.()
   event?.stopPropagation?.()
   if (!row?.symbol) return
@@ -172,12 +206,17 @@ function openChart(row, event) {
   chartState.value = {
     index: Math.max(0, index),
     period: params.period,
+    autoPlay,
     rows: list.map((item) => ({
       symbol: item.symbol,
       name: item.name,
-      score: item.score,
     })),
   }
+}
+
+function startCarousel() {
+  if (!rows.value.length) return
+  openChart(rows.value[0], null, true)
 }
 
 function toggleRow(symbol) {
@@ -217,15 +256,9 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section>
-    <header class="hero">
-      <p class="lead">
-        以所選週期的多空線、小不點、神奇 K 線、黃金切割與 ORC &gt; 100 綜合評分，條件獨立計分，預設 60 分入選。僅供研究參考。
-      </p>
-    </header>
-
+  <section class="workspace">
     <div v-if="!isAuthenticated" class="gate">
-      <p>請用與主站相同的 Google 帳號登入後掃描。</p>
+      <p>請用與主站相同的 Google 帳號登入後使用。</p>
       <button type="button" class="cta" @click="runScan">Google 登入</button>
     </div>
     <div v-else-if="!allowed" class="gate">
@@ -233,69 +266,179 @@ onMounted(async () => {
       <a class="cta-link" :href="PRICING_URL" target="_blank" rel="noopener noreferrer">查看方案</a>
     </div>
 
-    <div class="periods" role="tablist" aria-label="週期">
-      <button
-        v-for="item in PERIODS"
-        :key="item.id"
-        type="button"
-        role="tab"
-        :aria-selected="params.period === item.id"
-        :class="{ on: params.period === item.id }"
-        @click="setPeriod(item.id)"
-      >{{ item.label }}</button>
-    </div>
+    <div class="top-controls">
+      <div class="period-block">
+        <span class="block-label">選股週期</span>
+        <div class="periods" role="tablist" aria-label="選股週期">
+          <button
+            v-for="item in PERIODS"
+            :key="item.id"
+            type="button"
+            role="tab"
+            :aria-selected="params.period === item.id"
+            :class="{ on: params.period === item.id }"
+            @click="setPeriod(item.id)"
+          >{{ item.label }}</button>
+        </div>
+      </div>
 
-    <div class="toolbar">
-      <label>
-        基準日（空白＝最近交易日）
+      <label class="field">
+        <span>基準日（空白＝最近交易日）</span>
         <input v-model="params.date" type="date" />
       </label>
-      <label>
-        市場
+
+      <label class="field">
+        <span>市場</span>
         <select v-model="params.market">
           <option value="listed_otc">上市＋上櫃</option>
           <option value="listed">上市</option>
           <option value="otc">上櫃</option>
         </select>
       </label>
-      <label>
-        最低分數
-        <input v-model.number="params.minScore" type="number" min="0" max="100" />
-      </label>
-      <button type="button" class="cta" :disabled="loading" @click="runScan">
-        {{ loading ? '掃描中…' : '一鍵評分選股' }}
+    </div>
+
+    <div class="conditions-card">
+      <div class="conditions-head">
+        <div>
+          <span class="block-label">選股條件</span>
+          <span class="cond-meta">已勾選 {{ checkedCount }} / {{ BOOL_KEYS.length }} 項 · 已勾選條件須全部成立</span>
+        </div>
+        <div class="cond-quick">
+          <button type="button" class="mini-btn" @click="setAllConditions(true)">全選</button>
+          <button type="button" class="mini-btn" @click="setAllConditions(false)">全部取消</button>
+        </div>
+      </div>
+
+      <div class="conditions-grid">
+        <label class="cond-item" :class="{ active: params.useOrc }">
+          <input v-model="params.useOrc" type="checkbox" @change="persist()" />
+          <span>ORC 大於 {{ params.orcLevel }}</span>
+        </label>
+
+        <label class="cond-item" :class="{ active: params.useHma18Cross }">
+          <input v-model="params.useHma18Cross" type="checkbox" @change="persist()" />
+          <span>股價剛站上多空{{ params.hma18Period }}</span>
+        </label>
+
+        <label class="cond-item" :class="{ active: params.useHma77Cross }">
+          <input v-model="params.useHma77Cross" type="checkbox" @change="persist()" />
+          <span>股價剛站上多空{{ params.hma77Period }}</span>
+        </label>
+
+        <label class="cond-item" :class="{ active: params.useHmaGolden }">
+          <input v-model="params.useHmaGolden" type="checkbox" @change="persist()" />
+          <span>多空趨勢黃金交叉</span>
+        </label>
+
+        <div class="cond-item cond-item--dif" :class="{ active: params.usePtrDifUp }">
+          <label class="cond-check-row">
+            <input v-model="params.usePtrDifUp" type="checkbox" @change="persist()" />
+            <span>小不點 DIF 向上</span>
+          </label>
+          <div class="dif-pos" :class="{ muted: !params.usePtrDifUp }">
+            <span class="dif-pos-label">DIF 位置</span>
+            <div class="dif-seg" role="radiogroup" aria-label="DIF 位置">
+              <button
+                v-for="opt in DIF_POSITIONS"
+                :key="opt.id"
+                type="button"
+                role="radio"
+                :disabled="!params.usePtrDifUp"
+                :aria-checked="params.ptrDifPos === opt.id"
+                :class="{ on: params.ptrDifPos === opt.id }"
+                @click="params.ptrDifPos = opt.id; persist()"
+              >{{ opt.label }}</button>
+            </div>
+          </div>
+        </div>
+
+        <label class="cond-item" :class="{ active: params.useMagicK }">
+          <input v-model="params.useMagicK" type="checkbox" @change="persist()" />
+          <span>神奇K線剛翻紅</span>
+        </label>
+
+        <label class="cond-item" :class="{ active: params.useFib }">
+          <input v-model="params.useFib" type="checkbox" @change="persist()" />
+          <span>黃金切割 {{ params.fibHiPct }}%～{{ params.fibLoPct }}%</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button
+        type="button"
+        class="cta cta-scan"
+        :disabled="loading || !checkedCount"
+        @click="runScan"
+      >
+        {{ loading ? '選股中…' : '一鍵選股' }}
+      </button>
+      <button type="button" class="ghost" @click="extraOpen = !extraOpen">
+        {{ extraOpen ? '收合指標參數' : '調整指標參數' }}
       </button>
       <button type="button" class="ghost" @click="restoreDefaults">恢復預設值</button>
-      <button type="button" class="ghost" @click="extraOpen = !extraOpen">
-        {{ extraOpen ? '收合參數' : '調整參數' }}
-      </button>
-      <button type="button" class="ghost" :disabled="adding || !rows.length" @click="addChecked">勾選加入自選</button>
+      <button
+        v-if="rows.length"
+        type="button"
+        class="ghost"
+        @click="startCarousel"
+      >圖表輪播（{{ rows.length }}）</button>
+      <button
+        type="button"
+        class="ghost"
+        :disabled="adding || !rows.length"
+        @click="addChecked"
+      >勾選加入自選</button>
     </div>
 
     <div v-if="extraOpen" class="params">
-      <label>黃金切割根數 <input v-model.number="params.fibBars" type="number" min="12" max="500" /></label>
-      <label>切割下限 % <input v-model.number="params.fibLoPct" type="number" min="0" max="100" /></label>
-      <label>切割上限 % <input v-model.number="params.fibHiPct" type="number" min="0" max="100" /></label>
-      <label>多空 18 週期 <input v-model.number="params.hma18Period" type="number" min="2" max="200" /></label>
-      <label>多空 77 週期 <input v-model.number="params.hma77Period" type="number" min="2" max="200" /></label>
-      <label>ORC 週期 <input v-model.number="params.orcPeriod" type="number" min="2" max="300" /></label>
-      <label>ORC 門檻 <input v-model.number="params.orcLevel" type="number" min="-500" max="500" /></label>
-      <label>ORC 分數 <input v-model.number="params.scoreOrc" type="number" min="0" max="100" /></label>
-      <label>站上 18 分數 <input v-model.number="params.scoreHma18Cross" type="number" min="0" max="100" /></label>
-      <label>站上 77 分數 <input v-model.number="params.scoreHma77Cross" type="number" min="0" max="100" /></label>
-      <label>黃金切割分數 <input v-model.number="params.scoreFib" type="number" min="0" max="100" /></label>
-      <label>神奇 K 分數 <input v-model.number="params.scoreMagicK" type="number" min="0" max="100" /></label>
-      <label>小不點分數 <input v-model.number="params.scorePtrDifGt0" type="number" min="0" max="100" /></label>
+      <label class="field">
+        <span>ORC 週期</span>
+        <input v-model.number="params.orcPeriod" type="number" min="2" max="300" @change="persist()" />
+      </label>
+      <label class="field">
+        <span>ORC 門檻</span>
+        <input v-model.number="params.orcLevel" type="number" min="-500" max="500" @change="persist()" />
+      </label>
+      <label class="field">
+        <span>多空短線週期</span>
+        <input v-model.number="params.hma18Period" type="number" min="2" max="200" @change="persist()" />
+      </label>
+      <label class="field">
+        <span>多空長線週期</span>
+        <input v-model.number="params.hma77Period" type="number" min="2" max="200" @change="persist()" />
+      </label>
+      <label class="field">
+        <span>小不點快線週期</span>
+        <input v-model.number="params.ptrFastPeriod" type="number" min="2" max="300" @change="persist()" />
+      </label>
+      <label class="field">
+        <span>小不點慢線週期</span>
+        <input v-model.number="params.ptrSlowPeriod" type="number" min="3" max="400" @change="persist()" />
+      </label>
+      <label class="field">
+        <span>黃金切割根數</span>
+        <input v-model.number="params.fibBars" type="number" min="12" max="500" @change="persist()" />
+      </label>
+      <label class="field">
+        <span>黃金切割下限 %</span>
+        <input v-model.number="params.fibLoPct" type="number" min="0" max="100" @change="persist()" />
+      </label>
+      <label class="field">
+        <span>黃金切割上限 %</span>
+        <input v-model.number="params.fibHiPct" type="number" min="0" max="100" @change="persist()" />
+      </label>
     </div>
 
     <p v-if="error" class="err">{{ error }}</p>
     <p v-else-if="notice" class="hint">{{ notice }}</p>
-    <p v-else-if="loading" class="hint">正在掃描所選週期，約需數十秒…</p>
+    <p v-else-if="loading" class="hint">正在執行所選週期選股，請稍候…</p>
+    <p v-else-if="!checkedCount" class="hint">請至少勾選一項選股條件。</p>
     <p v-else-if="result" class="hint">
-      基準日 {{ result.asOfDate }} · 掃描 {{ result.scanned }} 檔 · 入選 {{ result.count }} 檔
+      基準日 {{ result.asOfDate }} · 掃描 {{ result.scanned }} 檔 · 符合 {{ result.count }} 檔
       <template v-if="result.emptyReason"> · {{ result.emptyReason }}</template>
     </p>
-    <p v-else class="hint">請按「一鍵評分選股」掃描全市場。</p>
+    <p v-else class="hint">勾選條件後，點擊「一鍵選股」立即篩選全市場。</p>
 
     <div class="table-wrap">
       <table v-if="rows.length">
@@ -306,7 +449,7 @@ onMounted(async () => {
             </th>
             <th>股票代號</th>
             <th>股票名稱</th>
-            <th>選股總分</th>
+            <th class="act-col">技術分析</th>
           </tr>
         </thead>
         <tbody>
@@ -318,18 +461,24 @@ onMounted(async () => {
               <button type="button" class="sym" @click="openChart(row, $event)">{{ row.symbol }}</button>
             </td>
             <td>{{ row.name }}</td>
-            <td class="num score">{{ row.score }}</td>
+            <td class="act-col">
+              <button type="button" class="row-chart-btn" @click="openChart(row, $event)">看圖表</button>
+            </td>
           </tr>
         </tbody>
       </table>
-      <p v-else-if="result && !loading" class="hint">{{ result.emptyReason || '沒有達到最低分數的股票。週線／月線可把最低分數調低再掃一次。' }}</p>
+      <p v-else-if="result && !loading" class="hint">
+        {{ result.emptyReason || '沒有同時符合已勾選條件的股票，可取消部分條件或調整參數後再執行「一鍵選股」。' }}
+      </p>
     </div>
+
     <Teleport to="body">
       <ChartFullscreen
         v-if="chartState"
         :rows="chartState.rows"
         :start-index="chartState.index"
         :period="chartState.period"
+        :auto-play="chartState.autoPlay"
         @close="chartState = null"
       />
     </Teleport>
@@ -337,75 +486,280 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.periods {
+.workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.gate {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.55), rgba(8, 15, 30, 0.98));
+}
+
+.block-label {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--brass);
+}
+
+.top-controls {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 12px 0 0;
+  gap: 12px 16px;
+  align-items: end;
 }
+
+.period-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.periods {
+  display: inline-flex;
+  gap: 6px;
+}
+
 .periods button {
-  min-height: 44px;
-  min-width: 72px;
+  min-height: 40px;
+  min-width: 60px;
+  padding: 0 16px;
 }
+
 .periods button.on {
   background: linear-gradient(180deg, #f0d9a8, #e8c98a);
   color: #1a1408;
   border-color: transparent;
   font-weight: 700;
 }
-.check {
-  justify-content: flex-end;
-}
-.check input {
-  min-height: 22px;
-  min-width: 22px;
-  width: 22px;
-}
-.lead {
-  max-width: 46rem;
-  color: var(--paper-dim);
-  line-height: 1.7;
-  font-size: 15px;
-}
-.gate {
-  margin: 16px 0;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(30, 41, 59, 0.55), rgba(8, 15, 30, 0.98));
-}
-.toolbar,
-.params {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: end;
-  margin: 14px 0;
-}
-label {
+
+.field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   font-size: 11px;
   letter-spacing: 0.08em;
   color: var(--brass);
 }
-.toolbar input,
-.toolbar select,
-.params input {
+
+.field input,
+.field select {
   min-height: 40px;
-  min-width: 7.5rem;
+  min-width: 8.5rem;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: rgba(8, 15, 28, 0.7);
+  background: rgba(8, 15, 28, 0.78);
   color: var(--ivory);
   padding: 0 10px;
+  font-size: 14px;
 }
+
+.conditions-card {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(18, 28, 46, 0.78), rgba(8, 15, 28, 0.92));
+}
+
+.conditions-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.cond-meta {
+  margin-left: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.cond-quick {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.mini-btn {
+  padding: 4px 12px;
+  min-height: 30px;
+  font-size: 12px;
+  color: var(--paper-dim);
+  border-color: var(--line);
+}
+
+.conditions-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+
+.cond-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(8, 15, 28, 0.52);
+  color: var(--muted);
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s, color 0.2s;
+}
+
+.cond-item.active {
+  border-color: var(--line-strong);
+  background: rgba(212, 175, 110, 0.09);
+  color: var(--ivory-bright);
+}
+
+.cond-item input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: #d4af6e;
+  cursor: pointer;
+}
+
+.cond-item--dif {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  cursor: default;
+}
+
+.cond-check-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 14px;
+  color: inherit;
+}
+
+.dif-pos {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-left: 28px;
+  font-size: 12px;
+}
+
+.dif-pos.muted {
+  opacity: 0.45;
+}
+
+.dif-pos-label {
+  color: var(--brass);
+  white-space: nowrap;
+}
+
+.dif-seg {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.dif-seg button {
+  min-height: 28px;
+  padding: 2px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--paper-dim);
+  border-color: var(--line);
+}
+
+.dif-seg button.on {
+  background: rgba(232, 201, 138, 0.22);
+  border-color: var(--gold);
+  color: var(--ivory-bright);
+  font-weight: 700;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.cta-scan {
+  min-height: 44px;
+  min-width: 132px;
+  padding: 0 22px;
+  font-size: 15px;
+}
+
+.params {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(8, 15, 28, 0.55);
+}
+
+.params .field input {
+  min-width: 0;
+  width: 100%;
+}
+
+.err {
+  margin: 0;
+  color: var(--up);
+  font-size: 13px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 0;
+}
+
+th, td {
+  text-align: left;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+
+th {
+  color: var(--brass);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+}
+
 .pick {
   width: 40px;
   text-align: center;
   vertical-align: middle;
 }
+
 .pick input {
   width: 16px;
   height: 16px;
@@ -416,53 +770,40 @@ label {
   accent-color: #d4af6e;
   cursor: pointer;
 }
-.err { color: var(--up); }
-.hint { color: var(--muted); font-size: 13px; }
-.table-wrap { overflow-x: auto; }
-table {
-  width: 100%;
-  border-collapse: collapse;
-  min-width: 0;
-}
-th, td {
-  text-align: left;
-  padding: 10px 8px;
-  border-bottom: 1px solid var(--line);
-  font-size: 14px;
-}
-th { color: var(--brass); font-size: 11px; letter-spacing: 0.12em; }
-.num { font-variant-numeric: tabular-nums; }
-.score { color: var(--ivory-bright); font-weight: 700; }
-.is-up { color: var(--up); }
-.is-down { color: var(--down); }
-a { color: var(--ivory-bright); }
+
 .sym {
   background: none;
   border: 0;
   padding: 0;
   color: var(--ivory-bright);
   font: inherit;
+  font-weight: 600;
   text-decoration: underline;
   cursor: pointer;
   min-height: 44px;
 }
-tbody tr { cursor: pointer; }
-.detail td { background: rgba(232, 201, 138, 0.05); }
-.detail ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 6px 16px;
+
+.act-col {
+  width: 96px;
+  text-align: right;
 }
-.detail li {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--paper-dim);
-  font-size: 13px;
+
+.row-chart-btn {
+  padding: 4px 12px;
+  min-height: 32px;
+  font-size: 12px;
+  color: var(--gold);
+  border-color: var(--line-strong);
 }
+
+tbody tr {
+  cursor: pointer;
+}
+
+tbody tr:hover td {
+  background: rgba(212, 175, 110, 0.05);
+}
+
 .cta-link {
   display: inline-flex;
   align-items: center;
@@ -474,14 +815,18 @@ tbody tr { cursor: pointer; }
   text-decoration: none;
   font-weight: 700;
 }
-.chart-link {
-  display: inline-block;
-  margin-top: 10px;
-  color: var(--brass);
-  background: none;
-  border: 0;
-  padding: 0;
-  min-height: 44px;
-  cursor: pointer;
+
+@media (max-width: 640px) {
+  .conditions-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dif-pos {
+    padding-left: 0;
+  }
+
+  .cta-scan {
+    width: 100%;
+  }
 }
 </style>

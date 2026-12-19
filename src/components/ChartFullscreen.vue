@@ -6,6 +6,7 @@ const props = defineProps({
   rows: { type: Array, default: () => [] },
   startIndex: { type: Number, default: 0 },
   period: { type: String, default: '1D' },
+  autoPlay: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['close'])
@@ -72,7 +73,7 @@ function sendOpenChartToFrame() {
         })),
         carouselIndex: initialIndex.value,
         carouselEnabled: props.rows.length > 1,
-        carouselPlaying: false,
+        carouselPlaying: Boolean(props.autoPlay && props.rows.length > 1),
         carouselContext: 'screener',
         carouselIntervalSeconds: 5,
         token: getStoredToken(),
