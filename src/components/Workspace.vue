@@ -314,7 +314,7 @@ onMounted(async () => {
           </tr>
         </tbody>
       </table>
-      <p v-else-if="result && !loading" class="hint">{{ result.emptyReason || '沒有達到最低分數的股票。可把最低分數降到 60 試試。' }}</p>
+      <p v-else-if="result && !loading" class="hint">{{ result.emptyReason || '沒有達到最低分數的股票。週線／月線可把最低分數調低再掃一次。' }}</p>
     </div>
     <Teleport to="body">
       <ChartFullscreen
