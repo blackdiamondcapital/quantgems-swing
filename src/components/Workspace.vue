@@ -1,5 +1,5 @@
 <script setup>
-import { computed, defineAsyncComponent, onMounted, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, reactive, ref } from 'vue'
 import { api } from '../api'
 import { useAuth } from '../lib/auth'
 import { canUseScreener } from '../utils/planAccess'
@@ -208,14 +208,6 @@ async function addChecked() {
 onMounted(async () => {
   await loadMeta()
 })
-
-watch(
-  () => [isAuthenticated.value, allowed.value],
-  ([okAuth, okPlan]) => {
-    if (okAuth && okPlan && !result.value && !loading.value) runScan()
-  },
-  { immediate: true },
-)
 </script>
 
 <template>
