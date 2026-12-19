@@ -1,6 +1,16 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "build": {
+    "env": {
+      "VITE_BACKEND_URL": "https://taiwan-stock-returns-quantgems-vue-vercel.onrender.com",
+      "VITE_SITE_URL": "https://swing.quantgems.com"
+    }
+  },
+  "env": {
+    "VITE_BACKEND_URL": "https://taiwan-stock-returns-quantgems-vue-vercel.onrender.com",
+    "VITE_SITE_URL": "https://swing.quantgems.com"
+  },
   "rewrites": [
     {
       "source": "/api/:path*",

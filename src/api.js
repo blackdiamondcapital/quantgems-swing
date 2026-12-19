@@ -17,16 +17,23 @@ function authHeaders() {
 }
 
 async function request(path, options = {}) {
-  const res = await fetch(`${apiBase()}${path}`, {
-    credentials: 'include',
-    cache: 'no-store',
-    headers: {
-      Accept: 'application/json',
-      ...authHeaders(),
-      ...(options.headers || {}),
-    },
-    ...options,
-  })
+  let res
+  try {
+    res = await fetch(`${apiBase()}${path}`, {
+      credentials: 'include',
+      cache: 'no-store',
+      headers: {
+        Accept: 'application/json',
+        ...authHeaders(),
+        ...(options.headers || {}),
+      },
+      ...options,
+    })
+  } catch {
+    const err = new Error('掃描逾時：週線／月線第一次較久，連線被中斷，請再按一次「一鍵評分選股」')
+    err.status = 524
+    throw err
+  }
   const json = await res.json().catch(() => ({}))
   if (!res.ok) {
     const detail = String(json?.error || json?.message || '').trim()
