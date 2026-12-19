@@ -8,7 +8,7 @@ import { buildOAuthStartUrl } from '../lib/oauthStart'
 
 const ChartFullscreen = defineAsyncComponent(() => import('./ChartFullscreen.vue'))
 
-const STORE = 'qg.swing.bull.v3'
+const STORE = 'qg.swing.bull.v4'
 const PERIODS = [
   { id: '1D', label: '日線' },
   { id: '1W', label: '週線' },
@@ -24,55 +24,30 @@ const params = reactive({
   market: 'listed_otc',
   period: '1D',
   minScore: 60,
-  fibBars: 120,
-  fibRatioPct: 79,
-  fibBandPct: 3,
-  volAvgBars: 20,
-  scoreHma18Turn: 35,
-  scorePtr: 35,
-  scoreVolume: 20,
-  scoreHma77: 10,
 })
-const extraOpen = ref(false)
 const loading = ref(false)
 const error = ref('')
+const notice = ref('')
 const result = ref(null)
 const chartState = ref(null)
+const selected = ref(new Set())
+const adding = ref(false)
 
 const rows = computed(() => [...(result.value?.data || [])])
 
-function tunable() {
-  const {
-    minScore, fibBars, fibRatioPct, fibBandPct, volAvgBars,
-    scoreHma18Turn, scorePtr, scoreVolume, scoreHma77,
-  } = params
-  return {
-    minScore, fibBars, fibRatioPct, fibBandPct, volAvgBars,
-    scoreHma18Turn, scorePtr, scoreVolume, scoreHma77,
-  }
-}
-
 function persist(period = params.period) {
   try {
-    localStorage.setItem(`${STORE}.${period}`, JSON.stringify(tunable()))
+    localStorage.setItem(`${STORE}.${period}`, JSON.stringify({ minScore: params.minScore }))
   } catch {}
 }
 
 function applySaved(period) {
-  const base = {
-    minScore: defaults.value.minScore ?? 60,
-    fibBars: defaults.value.fibBars ?? 120,
-    fibRatioPct: defaults.value.fibRatioPct ?? 79,
-    fibBandPct: defaults.value.fibBandPct ?? 3,
-    volAvgBars: defaults.value.volAvgBars ?? 20,
-    scoreHma18Turn: defaults.value.scoreHma18Turn ?? 35,
-    scorePtr: defaults.value.scorePtr ?? 35,
-    scoreVolume: defaults.value.scoreVolume ?? 20,
-    scoreHma77: defaults.value.scoreHma77 ?? 10,
-  }
+  const base = { minScore: defaults.value.minScore ?? 60 }
   try {
     const saved = JSON.parse(localStorage.getItem(`${STORE}.${period}`) || 'null')
-    if (saved && typeof saved === 'object') Object.assign(base, saved)
+    if (saved && typeof saved === 'object' && Number.isFinite(Number(saved.minScore))) {
+      base.minScore = Math.min(100, Math.max(0, Math.round(Number(saved.minScore))))
+    }
   } catch {}
   Object.assign(params, base, { period })
 }
@@ -112,7 +87,14 @@ async function runScan() {
   error.value = ''
   try {
     persist()
-    result.value = await api.scan({ ...tunable(), date: params.date, market: params.market, period: params.period })
+    result.value = await api.scan({
+      minScore: params.minScore,
+      date: params.date,
+      market: params.market,
+      period: params.period,
+    })
+    selected.value = new Set((result.value?.data || []).map((row) => row.symbol))
+    notice.value = ''
   } catch (err) {
     result.value = null
     error.value = err?.status === 401
@@ -139,15 +121,40 @@ function openChart(row, event) {
     rows: list.map((item) => ({
       symbol: item.symbol,
       name: item.name,
-      close: item.close,
       score: item.score,
     })),
   }
 }
 
-function fmtNum(v, digits = 2) {
-  const n = Number(v)
-  return Number.isFinite(n) ? n.toFixed(digits) : '—'
+function toggleRow(symbol) {
+  const next = new Set(selected.value)
+  if (next.has(symbol)) next.delete(symbol)
+  else next.add(symbol)
+  selected.value = next
+}
+
+function toggleAll() {
+  if (selected.value.size === rows.value.length) selected.value = new Set()
+  else selected.value = new Set(rows.value.map((row) => row.symbol))
+}
+
+async function addChecked() {
+  const symbols = [...selected.value]
+  if (!symbols.length) {
+    error.value = '請先勾選要加入的股票'
+    return
+  }
+  adding.value = true
+  notice.value = ''
+  error.value = ''
+  try {
+    const json = await api.addWatchlist(symbols)
+    notice.value = json?.success === false ? '加入自選失敗' : `已加入 ${symbols.length} 檔至自選股`
+  } catch (err) {
+    error.value = err?.status === 403 ? '批次加入自選需 Pro 方案' : (err?.message || '加入自選失敗')
+  } finally {
+    adding.value = false
+  }
 }
 
 onMounted(async () => {
@@ -167,7 +174,7 @@ watch(
   <section>
     <header class="hero">
       <p class="lead">
-        多頭波段起漲選股：先留在黃金切割線附近的股票，再依多空線、小不點 DIF 與成交量獨立計分。一次只掃所選的日、週或月線。
+        以所選週期的多空線、小不點、神奇 K 線與黃金切割綜合評分，條件獨立計分，預設 60 分入選。不含 ORC，僅供研究參考。
       </p>
     </header>
 
@@ -212,25 +219,13 @@ watch(
       <button type="button" class="cta" :disabled="loading" @click="runScan">
         {{ loading ? '掃描中…' : '一鍵評分選股' }}
       </button>
-      <button type="button" class="ghost" @click="restoreDefaults">恢復預設值</button>
-      <button type="button" class="ghost" @click="extraOpen = !extraOpen">
-        {{ extraOpen ? '收合參數' : '調整參數' }}
-      </button>
-    </div>
-
-    <div v-if="extraOpen" class="params">
-      <label>黃金切割根數 <input v-model.number="params.fibBars" type="number" min="12" /></label>
-      <label>黃金切割比例 % <input v-model.number="params.fibRatioPct" type="number" min="0" max="100" /></label>
-      <label>距離切割線 ±% <input v-model.number="params.fibBandPct" type="number" min="0" step="0.1" /></label>
-      <label>均量根數 <input v-model.number="params.volAvgBars" type="number" min="2" /></label>
-      <label>多空18分數 <input v-model.number="params.scoreHma18Turn" type="number" min="0" /></label>
-      <label>小不點分數 <input v-model.number="params.scorePtr" type="number" min="0" /></label>
-      <label>成交量分數 <input v-model.number="params.scoreVolume" type="number" min="0" /></label>
-      <label>多空77分數 <input v-model.number="params.scoreHma77" type="number" min="0" /></label>
+      <button type="button" class="ghost" @click="restoreDefaults">恢復 60 分</button>
+      <button type="button" class="ghost" :disabled="adding || !rows.length" @click="addChecked">勾選加入自選</button>
     </div>
 
     <p v-if="error" class="err">{{ error }}</p>
-    <p v-else-if="loading" class="hint">正在掃描上市／上櫃日線，約需數十秒…</p>
+    <p v-else-if="notice" class="hint">{{ notice }}</p>
+    <p v-else-if="loading" class="hint">正在掃描所選週期，約需數十秒…</p>
     <p v-else-if="result" class="hint">
       基準日 {{ result.asOfDate }} · 掃描 {{ result.scanned }} 檔 · 入選 {{ result.count }} 檔
       <template v-if="result.emptyReason"> · {{ result.emptyReason }}</template>
@@ -241,24 +236,24 @@ watch(
       <table v-if="rows.length">
         <thead>
           <tr>
-            <th>代號</th>
-            <th>名稱</th>
-            <th>收盤</th>
-            <th>總分</th>
-            <th></th>
+            <th>
+              <input type="checkbox" :checked="rows.length > 0 && selected.size === rows.length" @change="toggleAll" />
+            </th>
+            <th>股票代號</th>
+            <th>股票名稱</th>
+            <th>選股總分</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in rows" :key="row.symbol">
+          <tr v-for="row in rows" :key="row.symbol" @click="openChart(row, $event)">
+            <td @click.stop>
+              <input type="checkbox" :checked="selected.has(row.symbol)" @change="toggleRow(row.symbol)" />
+            </td>
             <td>
               <button type="button" class="sym" @click="openChart(row, $event)">{{ row.symbol }}</button>
             </td>
             <td>{{ row.name }}</td>
-            <td class="num">{{ fmtNum(row.close) }}</td>
             <td class="num score">{{ row.score }}</td>
-            <td>
-              <button type="button" class="chart-link" @click="openChart(row, $event)">查看圖表</button>
-            </td>
           </tr>
         </tbody>
       </table>

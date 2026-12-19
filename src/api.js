@@ -54,4 +54,12 @@ export const api = {
     const q = qs.toString()
     return request(`/swing-engine${q ? `?${q}` : ''}`)
   },
+  addWatchlist: (symbols = [], group = 0) => {
+    const list = [...new Set((symbols || []).map((s) => String(s || '').trim().toUpperCase()).filter(Boolean))]
+    const qs = new URLSearchParams({
+      symbols: list.join(','),
+      group: String(group || 0),
+    })
+    return request(`/user/watchlist/add-bulk?${qs}`)
+  },
 }
